@@ -10,7 +10,26 @@ export interface UpdatedDropChange {
 export interface NewDropChange { readonly type: 'new'; readonly drop: ActiveDrop; }
 export interface EndedDropChange { readonly type: 'ended'; readonly drop: ActiveDrop; }
 export interface RenamedDropChange { readonly type: 'renamed'; readonly drop: ActiveDrop; readonly previousGameName: string; }
-export type DropChange = NewDropChange | UpdatedDropChange | RenamedDropChange | EndedDropChange;
+export interface NowLiveDropChange { readonly type: 'nowLive'; readonly drop: ActiveDrop; }
+export type DropChange = NewDropChange | NowLiveDropChange | UpdatedDropChange | RenamedDropChange | EndedDropChange;
+
+export function detectLiveStarts(
+  previous: readonly ActiveDrop[], current: readonly ActiveDrop[],
+  previousAt: number, currentAt: number, retainedIds: ReadonlySet<string>,
+): NowLiveDropChange[] {
+  const previousById = new Map(previous.map((drop) => [drop.id, drop]));
+  const changes: NowLiveDropChange[] = [];
+  for (const drop of current) {
+    const earlier = previousById.get(drop.id);
+    if (typeof earlier?.startsAt !== 'string' || typeof drop.startsAt !== 'string') continue;
+    const start = Date.parse(drop.startsAt);
+    // A game ID can be reused for a different campaign.
+    if (Date.parse(earlier.startsAt) !== start) continue;
+    if (!(start <= currentAt && currentAt < Date.parse(drop.endsAt))) continue;
+    if (previousAt < start || retainedIds.has(drop.id)) changes.push({ type: 'nowLive', drop });
+  }
+  return changes;
+}
 
 export function normalizeGameNameForComparison(gameName: string): string {
   return gameName.toLowerCase();
