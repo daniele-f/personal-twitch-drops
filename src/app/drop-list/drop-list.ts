@@ -336,6 +336,12 @@ export class DropListComponent {
     return !!drop.rewards?.length && drop.rewards.every((rewardName) => this.isRewardCollected(drop, rewardName));
   }
 
+  protected bannerCompletion(drop: ActiveDrop): 'all' | 'visible' | null {
+    if (this.allRewardsCollected(drop)) return 'all';
+    if (!this.showSubscriptions() && !this.showBadges() && !this.showEmotes()) return null;
+    return this.allVisibleRewardsCollected(drop) ? 'visible' : null;
+  }
+
   protected toggleAllCollected(drop: ActiveDrop): void {
     const rewardNames = this.visibleRewards(drop).map((reward) => reward.name);
     if (this.allVisibleRewardsCollected(drop)) this.collectedRewards.markNoneCollected(drop.id, rewardNames);

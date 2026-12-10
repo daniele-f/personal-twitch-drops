@@ -154,6 +154,7 @@
           <li [attr.data-drop-id]="drop.id">
             <article appGameCard
               class="drop-row drop-row--favorite"
+              [attr.data-completion]="bannerCompletion(drop)"
               [title]="drop.gameName"
               [imageUrl]="drop.imageUrl"
               [expanded]="expandedFavoriteId() === drop.id"
@@ -230,7 +231,9 @@
           <li class="campaign-group-label campaign-group-label--started"><span class="campaign-group-label__live-dot" aria-hidden="true"></span>Now live</li>
         }
         <li [attr.data-drop-id]="drop.id">
-          <article appDropCard class="drop-row drop-row--active" [title]="drop.gameName" [timeLabel]="remainingTime(drop)" [rewardSummary]="rewardSummary(drop)" [imageUrl]="drop.imageUrl" [expanded]="expandedFavoriteId() === drop.id" [class.drop-row--expanded]="expandedFavoriteId() === drop.id">
+          <article appDropCard class="drop-row drop-row--active"
+            [attr.data-completion]="bannerCompletion(drop)"
+            [title]="drop.gameName" [timeLabel]="remainingTime(drop)" [rewardSummary]="rewardSummary(drop)" [imageUrl]="drop.imageUrl" [expanded]="expandedFavoriteId() === drop.id" [class.drop-row--expanded]="expandedFavoriteId() === drop.id">
             <ng-container [ngTemplateOutlet]="cardMain" [ngTemplateOutletContext]="{ $implicit: drop, favorite: false }" />
             <div class="row-end">
               @if (newDropIds().has(drop.id)) {
