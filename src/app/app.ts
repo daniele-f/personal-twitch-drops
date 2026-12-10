@@ -59,6 +59,7 @@ export class App implements AfterViewInit {
   private readonly celebrations = inject(CampaignCelebrationsService);
   protected readonly changeGroups: readonly { readonly type: DropChange['type']; readonly label: string }[] = [
     { type: 'new', label: 'Newly added' },
+    { type: 'nowLive', label: 'Now live' },
     { type: 'updated', label: 'Updated drops' },
     { type: 'renamed', label: 'Renamed games' },
     { type: 'ended', label: 'Ended campaign' },

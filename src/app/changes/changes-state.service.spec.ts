@@ -88,7 +88,114 @@ describe('ChangesStateService', () => {
 
     expect(JSON.parse(storage.getItem(DAILY_SNAPSHOTS_STORAGE_KEY) ?? '')).toEqual({
       baseline: null,
-      current: { date: '2026-09-23', drops: [second] },
+      current: { date: '2026-09-23', observedAt: Date.now(), drops: [second] },
+    });
+  });
+
+  describe('Now live', () => {
+    const campaign = { ...first, startsAt: '2026-09-22T18:00:00', endsAt: '2026-09-25T18:00:00' };
+    const live = { type: 'nowLive', drop: campaign };
+
+    beforeEach(() => vi.setSystemTime(new Date('2026-09-22T17:59:00')));
+
+    it('reports the exact start on the first day and keeps one viewed entry through refresh and reload', () => {
+      const storage = createStorage();
+      const service = configure(storage);
+      service.updateDrops([campaign]);
+      vi.setSystemTime(new Date(campaign.startsAt));
+      service.updateDrops([campaign]);
+      expect(service.changes()).toEqual([live]);
+      expect(service.changedSinceLastRefreshIds()).toEqual(new Set([campaign.id]));
+      expect(service.hasUnseenChanges()).toBe(true);
+
+      service.markChangesViewed();
+      vi.setSystemTime(new Date('2026-09-22T18:01:00'));
+      service.updateDrops([campaign]);
+      expect(service.changes()).toEqual([live]);
+      expect(service.changedSinceLastRefreshIds().size).toBe(0);
+      expect(service.hasUnseenChanges()).toBe(false);
+
+      TestBed.resetTestingModule();
+      const reloaded = configure(storage);
+      reloaded.updateDrops([campaign]);
+      expect(reloaded.changes()).toEqual([live]);
+      expect(reloaded.hasUnseenChanges()).toBe(false);
+      vi.setSystemTime(new Date('2026-09-23T09:00:00'));
+      reloaded.updateDrops([campaign]);
+      expect(reloaded.changes()).toEqual([]);
+    });
+
+    it('detects an overnight start on reload and drops the entry at the end', () => {
+      const storage = createStorage();
+      configure(storage).updateDrops([campaign]);
+      TestBed.resetTestingModule();
+      vi.setSystemTime(new Date('2026-09-23T09:00:00'));
+      const service = configure(storage);
+      service.updateDrops([campaign]);
+      expect(service.changes()).toEqual([live]);
+      service.updateDrops([{ ...campaign, endsAt: '2026-09-23T09:00:00' }]);
+      expect(service.changes()).toEqual([]);
+      service.updateDrops([]);
+      expect(service.changes()).toEqual([{ type: 'ended', drop: campaign }]);
+    });
+
+    it('keeps new entries separate and only announces a start observed while upcoming', () => {
+      const service = configure(createStorage());
+      vi.setSystemTime(new Date('2026-09-21T17:59:00'));
+      service.updateDrops([]);
+      vi.setSystemTime(new Date('2026-09-22T17:59:00'));
+      service.updateDrops([campaign]);
+      service.markChangesViewed();
+      vi.setSystemTime(new Date(campaign.startsAt));
+      const alreadyLive = { ...campaign, id: '/game/other' };
+      service.updateDrops([campaign, alreadyLive]);
+      expect(service.changes()).toEqual([
+        { type: 'new', drop: campaign }, { type: 'new', drop: alreadyLive }, live,
+      ]);
+      expect(service.hasUnseenChanges()).toBe(true);
+    });
+
+    it.each([
+      ['already live', { startsAt: '2026-09-22T17:59:00' }],
+      ['still upcoming', { startsAt: '2026-09-22T18:01:00' }],
+      ['ended', { endsAt: '2026-09-22T18:00:00' }],
+      ['missing start', { startsAt: undefined }],
+      ['invalid start', { startsAt: 'invalid' }],
+    ] as const)('skips campaigns with %s', (_, fields) => {
+      const service = configure(null);
+      const drop = { ...campaign, ...fields };
+      service.updateDrops([drop]);
+      vi.setSystemTime(new Date(campaign.startsAt));
+      service.updateDrops([drop]);
+      expect(service.changes()).toEqual([]);
+      expect(service.changedSinceLastRefreshIds().size).toBe(0);
+    });
+
+    it('does not transfer a viewed start to a different campaign under the same game ID', () => {
+      const service = configure(createStorage());
+      service.updateDrops([campaign]);
+      vi.setSystemTime(new Date(campaign.startsAt));
+      service.updateDrops([campaign]);
+      service.markChangesViewed();
+      vi.setSystemTime(new Date('2026-09-22T18:05:00'));
+      service.updateDrops([{ ...campaign, startsAt: '2026-09-22T18:03:00' }]);
+      expect(service.changes()).toEqual([]);
+
+      const next = { ...campaign, startsAt: '2026-09-22T19:00:00' };
+      service.updateDrops([next]);
+      vi.setSystemTime(new Date(next.startsAt));
+      service.updateDrops([next]);
+      expect(service.changes()).toEqual([{ type: 'nowLive', drop: next }]);
+      expect(service.hasUnseenChanges()).toBe(true);
+    });
+
+    it('does not infer an observation time from a legacy date-only snapshot', () => {
+      const service = configure(createStorage({
+        [DAILY_SNAPSHOTS_STORAGE_KEY]: JSON.stringify({ baseline: null, current: { date: '2026-09-22', drops: [campaign] } }),
+      }));
+      vi.setSystemTime(new Date(campaign.startsAt));
+      service.updateDrops([campaign]);
+      expect(service.changes()).toEqual([]);
     });
   });
 

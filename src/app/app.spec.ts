@@ -416,6 +416,23 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.change-since-refresh-dot')).toBeNull();
   });
 
+  it('lists an upcoming campaign under Now live when it starts', () => {
+    vi.useFakeTimers();
+    const changes = TestBed.inject(ChangesStateService);
+    const campaign = { id: '/game/gw2', gameName: 'Guild Wars 2', rewardCount: 1, startsAt: '2026-09-22T18:00:00', endsAt: '2026-09-23T18:00:00' };
+    vi.setSystemTime(new Date('2026-09-22T17:59:00'));
+    changes.updateDrops([campaign]);
+    vi.setSystemTime(new Date(campaign.startsAt));
+    changes.updateDrops([campaign]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.changes-button').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.changes-group h3')?.textContent).toBe('Now live');
+    expect(fixture.nativeElement.querySelector('.changes-group li')?.textContent).toContain('Guild Wars 2');
+    expect(changes.hasUnseenChanges()).toBe(false);
+  });
+
   it('shows a rename notification with the old and new game name', () => {
     const changes = TestBed.inject(ChangesStateService);
     const previous = { id: '/game/renamed', gameName: 'Old Name', rewardCount: 1, rewards: ['Reward'], endsAt: '2026-09-24T00:00:00.000Z' };

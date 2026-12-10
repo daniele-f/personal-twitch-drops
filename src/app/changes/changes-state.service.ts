@@ -1,13 +1,14 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { ActiveDrop } from '../drops/active-drop';
 import { PREFERENCES_STORAGE } from '../preferences/preferences-storage';
-import { detectChanges, DropChange, normalizeGameNameForComparison } from './change-detection';
+import { detectChanges, detectLiveStarts, DropChange, normalizeGameNameForComparison } from './change-detection';
 
 export const DAILY_SNAPSHOTS_STORAGE_KEY = 'personal-twitch-drops.daily-snapshots.v1';
 export const CHANGES_VIEWED_SIGNATURE_STORAGE_KEY = 'personal-twitch-drops.changes-viewed-signature.v1';
 
 interface DatedDropSnapshot {
   readonly date: string;
+  readonly observedAt?: number;
   readonly drops: readonly ActiveDrop[];
 }
 
@@ -20,6 +21,7 @@ interface DailyDropSnapshots {
   readonly baseline: DatedDropSnapshot | null;
   readonly current: DatedDropSnapshot;
   readonly renameOrigins?: readonly RenameOrigin[];
+  readonly nowLiveIds?: readonly string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -37,7 +39,8 @@ export class ChangesStateService {
   private storageOutOfSync = false;
 
   updateDrops(current: readonly ActiveDrop[]): void {
-    const date = this.localDateKey(new Date());
+    const observedAt = Date.now();
+    const date = this.localDateKey(new Date(observedAt));
     const saved = this.storageOutOfSync ? this.sessionSnapshots : this.readSnapshots() ?? this.sessionSnapshots;
     const baseline = saved?.current.date === date ? saved.baseline : saved?.current ?? null;
     const previousSameDayDrops = saved?.current.date === date ? saved.current.drops : null;
@@ -62,12 +65,22 @@ export class ChangesStateService {
         sameDayRenames.push({ type: 'renamed', drop, previousGameName });
       }
     }
-    this.changes.set([...dailyChanges, ...sameDayRenames]);
-    this.changedSinceLastRefreshIds.set(previousSameDayDrops ? this.changedDropIds(previousSameDayDrops, current) : new Set());
+    // Compare consecutive observations for starts, even without a daily baseline.
+    const retainedIds = new Set(previousSameDayDrops ? saved?.nowLiveIds : []);
+    const nowLive = saved?.current.observedAt === undefined
+      ? []
+      : detectLiveStarts(saved.current.drops, current, saved.current.observedAt, observedAt, retainedIds);
+    const changedIds = previousSameDayDrops ? this.changedDropIds(previousSameDayDrops, current) : new Set<string>();
+    for (const { drop } of nowLive) {
+      if (previousSameDayDrops && !retainedIds.has(drop.id)) changedIds.add(drop.id);
+    }
+    this.changes.set([...dailyChanges, ...sameDayRenames, ...nowLive]);
+    this.changedSinceLastRefreshIds.set(changedIds);
     this.drops.set(current);
     this.persistSnapshots({
       baseline,
-      current: { date, drops: current },
+      current: { date, observedAt, drops: current },
+      ...(nowLive.length ? { nowLiveIds: nowLive.map(({ drop }) => drop.id) } : {}),
       ...(renameOrigins.size ? { renameOrigins: [...renameOrigins].map(([id, gameName]) => ({ id, gameName })) } : {}),
     });
   }
@@ -99,10 +112,11 @@ export class ChangesStateService {
       const parsed: unknown = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
 
-      const { baseline, current, renameOrigins } = parsed as Record<string, unknown>;
+      const { baseline, current, renameOrigins, nowLiveIds } = parsed as Record<string, unknown>;
       if (!this.isSnapshot(current) || (baseline !== null && !this.isSnapshot(baseline))) return null;
       if (renameOrigins !== undefined && (!Array.isArray(renameOrigins) || !renameOrigins.every((origin) => this.isRenameOrigin(origin)))) return null;
-      return { baseline, current, ...(renameOrigins !== undefined ? { renameOrigins } : {}) };
+      if (nowLiveIds !== undefined && (!Array.isArray(nowLiveIds) || !nowLiveIds.every((id) => typeof id === 'string'))) return null;
+      return { baseline, current, renameOrigins, nowLiveIds };
     } catch {
       return null;
     }
@@ -119,15 +133,19 @@ export class ChangesStateService {
 
   private changesSignature(changes: readonly DropChange[]): string {
     return JSON.stringify(changes
-      .map((change) => change.type === 'updated'
-        ? { type: change.type, id: change.drop.id, addedRewards: change.addedRewards, removedRewards: change.removedRewards }
-        : change.type === 'renamed'
-          ? { type: change.type, id: change.drop.id, previousGameName: normalizeGameNameForComparison(change.previousGameName), gameName: normalizeGameNameForComparison(change.drop.gameName) }
-          : { type: change.type, id: change.drop.id })
+      .map((change) => {
+        const key = { type: change.type, id: change.drop.id };
+        switch (change.type) {
+          case 'updated': return { ...key, addedRewards: change.addedRewards, removedRewards: change.removedRewards };
+          case 'renamed': return { ...key, previousGameName: normalizeGameNameForComparison(change.previousGameName), gameName: normalizeGameNameForComparison(change.drop.gameName) };
+          case 'nowLive': return { ...key, start: Date.parse(change.drop.startsAt!) };
+          default: return key;
+        }
+      })
       .sort((left, right) => left.id.localeCompare(right.id) || left.type.localeCompare(right.type)));
   }
 
-  private changedDropIds(previous: readonly ActiveDrop[], current: readonly ActiveDrop[]): ReadonlySet<string> {
+  private changedDropIds(previous: readonly ActiveDrop[], current: readonly ActiveDrop[]): Set<string> {
     return new Set(detectChanges(previous, current).map((change) => change.drop.id));
   }
 
@@ -151,7 +169,8 @@ export class ChangesStateService {
 
   private isSnapshot(value: unknown): value is DatedDropSnapshot {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    const { date, drops } = value as Record<string, unknown>;
+    const { date, drops, observedAt } = value as Record<string, unknown>;
+    if (observedAt !== undefined && !Number.isFinite(observedAt)) return false;
     return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(drops) && drops.every((drop) => this.isActiveDrop(drop));
   }
 
