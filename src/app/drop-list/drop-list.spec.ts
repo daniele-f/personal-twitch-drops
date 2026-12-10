@@ -275,6 +275,30 @@ describe('DropListComponent', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-drop-id="/game/sea-of-thieves"] .drop-copy p')?.textContent).toContain('1/8 rewards');
   });
 
+  it('updates the active banner as filters hide and reveal the last missing reward', () => {
+    loadDropDetails.mockReturnValue(of({ requirementByReward: {}, badgeRewardNames: ['Badge'] }));
+    render([], [{ ...sea, rewardCount: 2, rewards: ['Crown', 'Badge'] }]);
+    const banner = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.drop-row--active')!;
+    banner.querySelector<HTMLButtonElement>('.active-details-toggle--card')!.click();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[aria-label="Mark Crown as collected"]').click();
+    fixture.detectChanges();
+    expect(banner.dataset['completion']).toBeUndefined();
+
+    rewardFilterSwitches()[1].click();
+    fixture.detectChanges();
+    expect(banner.dataset['completion']).toBe('visible');
+
+    rewardFilterSwitches()[1].click();
+    fixture.detectChanges();
+    expect(banner.dataset['completion']).toBeUndefined();
+    fixture.nativeElement.querySelector('[aria-label="Mark Badge as collected"]').click();
+    fixture.detectChanges();
+    rewardFilterSwitches()[1].click();
+    fixture.detectChanges();
+    expect(banner.dataset['completion']).toBe('all');
+  });
+
   it('marks all rewards for the expanded campaign collected from the game-links row', () => {
     render([sea], []);
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-drop-id="/game/sea-of-thieves"] .favorite-details-toggle--card')!.click();
@@ -287,12 +311,14 @@ describe('DropListComponent', () => {
     expect([...((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('.reward-collection-checkbox'))].every((checkbox) => checkbox.checked)).toBe(true);
     expect(fixture.nativeElement.querySelectorAll('.reward-card--collected')).toHaveLength(2);
     expect(button.textContent?.trim()).toBe('Clear collected');
+    expect(fixture.nativeElement.querySelector('.drop-row--favorite').dataset.completion).toBe('all');
 
     button.click();
     fixture.detectChanges();
 
     expect([...((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('.reward-collection-checkbox'))].every((checkbox) => !checkbox.checked)).toBe(true);
     expect(button.textContent?.trim()).toBe('Mark all collected');
+    expect(fixture.nativeElement.querySelector('.drop-row--favorite').dataset.completion).toBeUndefined();
   });
 
   it('marks only rewards shown by the reward filters collected', () => {

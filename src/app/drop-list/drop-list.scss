@@ -67,3 +67,33 @@
 .drop-title .favorite-details-toggle::after { content: ''; position: absolute; inset: 0; border-radius: .3rem; }
 .drop-title .favorite-details-toggle:focus-visible::after { outline: 2px solid var(--color-accent); }
 .drop-title app-game-name-history { position: relative; z-index: 1; }
+
+.drop-row[data-completion] {
+  position: relative;
+  isolation: isolate;
+}
+
+.drop-row[data-completion='all']::before,
+.drop-row[data-completion='visible']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  transform-origin: left center;
+  background: var(--color-drop-complete);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: drop-fill .55s ease-out;
+  }
+}
+
+.drop-row[data-completion='visible']::after {
+  background: var(--color-drop-visible-complete);
+}
+
+@keyframes drop-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
