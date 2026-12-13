@@ -43,6 +43,16 @@ export class PreferencesService {
     try { this.storage?.setItem(THEME_COLOR_STORAGE_KEY, theme); } catch { /* Theme remains available for this browser session. */ }
   }
 
+  setAllRewardFilters(enabled: boolean): void {
+    if (this.showSubscriptions() === enabled && this.showBadges() === enabled && this.showEmotes() === enabled) return;
+    this.showSubscriptions.set(enabled);
+    this.showBadges.set(enabled);
+    this.showEmotes.set(enabled);
+    this.persistDisplayPreferences();
+    this.touchSettings();
+    this.recordSettings();
+  }
+
   setShowSubscriptions(show: boolean): void {
     if (this.showSubscriptions() === show) return;
     this.showSubscriptions.set(show);

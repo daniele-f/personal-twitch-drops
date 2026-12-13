@@ -15,6 +15,8 @@ export class RewardFilterMenuComponent {
   readonly showSubscriptionsChange = output<boolean>();
   readonly showBadgesChange = output<boolean>();
   readonly showEmotesChange = output<boolean>();
+  readonly allFiltersChange = output<boolean>();
+  protected readonly allEnabled = computed(() => this.showSubscriptions() && this.showBadges() && this.showEmotes());
   protected readonly open = signal(false);
   protected readonly activeFilterCount = computed(() => Number(this.showSubscriptions()) + Number(this.showBadges()) + Number(this.showEmotes()));
   @ViewChild('trigger') private readonly trigger?: ElementRef<HTMLButtonElement>;

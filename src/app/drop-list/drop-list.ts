@@ -120,6 +120,11 @@ export class DropListComponent {
     this.blacklistRequested.emit(drop);
   }
 
+  protected setAllRewardFilters(enabled: boolean): void {
+    this.restoreFilterFocusIfRemoved();
+    this.preferences.setAllRewardFilters(enabled);
+  }
+
   protected setShowSubscriptions(checked: boolean): void {
     this.restoreFilterFocusIfRemoved();
     this.preferences.setShowSubscriptions(checked);
