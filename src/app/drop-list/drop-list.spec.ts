@@ -68,11 +68,32 @@ describe('DropListComponent', () => {
     expect(ids()).toEqual([sea.id, valorant.id]);
   });
 
+  it('keeps the arrow direction across sort fields until explicitly reversed', () => {
+    render([], [sea, valorant]);
+    const button = fixture.nativeElement.querySelector('.drop-order button') as HTMLButtonElement;
+    const arrow = () => button.querySelector('path')?.getAttribute('d');
+    const up = arrow();
+    sortBy('completion');
+    expect(arrow()).toBe(up);
+    expect(button.title).toContain('Sort order: Least first');
+    button.click();
+    fixture.detectChanges();
+    const down = arrow();
+    expect(down).not.toBe(up);
+    for (const key of ['name', 'added', 'updated', 'time']) {
+      sortBy(key);
+      expect(arrow()).toBe(down);
+    }
+    expect(ids()).toEqual([valorant.id, sea.id]);
+  });
+
   it('orders by fraction collected and reacts to newly collected rewards', () => {
     const rewards = TestBed.inject(CollectedRewardsService);
     rewards.setCollected(sea.id, 'Coral Crown', true);
     render([], [sea, { ...valorant, rewards: ['Skin'] }]);
     sortBy('completion');
+    fixture.nativeElement.querySelector('.drop-order button').click();
+    fixture.detectChanges();
     expect(ids()).toEqual([sea.id, valorant.id]);
     rewards.setCollected(valorant.id, 'Skin', true);
     fixture.detectChanges();
@@ -90,6 +111,8 @@ describe('DropListComponent', () => {
       clock.mockReturnValue(3000);
       changes.updateDrops([{ ...sea, rewards: ['Crown'] }, valorant]);
       render([], [sea, valorant]);
+      fixture.nativeElement.querySelector('.drop-order button').click();
+      fixture.detectChanges();
       sortBy('added');
       expect(ids()).toEqual([valorant.id, sea.id]);
       sortBy('updated');
