@@ -57,7 +57,15 @@ describe('DropListComponent', () => {
     fixture = TestBed.createComponent(DropListComponent);
     render([sea, valorant], []);
     expect(ids()).toEqual([valorant.id, sea.id]);
-    expect(fixture.nativeElement.querySelector('.drop-order button').textContent).toContain('Z to A');
+    const button = fixture.nativeElement.querySelector('.drop-order button') as HTMLButtonElement;
+    expect(button.nextElementSibling?.tagName).toBe('SELECT');
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.querySelector('svg')).toBeTruthy();
+    expect(button.getAttribute('aria-label')).toContain('Z to A');
+    button.click();
+    fixture.detectChanges();
+    expect(button.title).toContain('Sort order: A to Z');
+    expect(ids()).toEqual([sea.id, valorant.id]);
   });
 
   it('orders by fraction collected and reacts to newly collected rewards', () => {
