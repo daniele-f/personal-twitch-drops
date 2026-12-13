@@ -118,6 +118,26 @@
 </ng-template>
 
 
+<ng-template #actions>
+  <div class="section-heading-actions">
+    @let sort = order();
+    <div class="drop-order">
+      <select #field aria-label="Sort drops by" (change)="setOrder(field.value)">
+        @for (option of sortOptions; track option.key) {
+          <option [value]="option.key" [selected]="sort.option.key === option.key">{{ option.label }}</option>
+        }
+      </select>
+      <button type="button" (click)="setOrder(sort.option.key, !sort.descending)"
+        [title]="sort.descending ? sort.option.asc : sort.option.desc">
+        <span aria-hidden="true">{{ sort.descending ? '↓' : '↑' }}</span>
+        {{ sort.descending ? sort.option.desc : sort.option.asc }}
+      </button>
+    </div>
+    <app-reward-filter-menu [showSubscriptions]="showSubscriptions()" [showBadges]="showBadges()" [showEmotes]="showEmotes()" [hiddenGameCount]="hiddenGameCount()" [hiddenRewardCount]="hiddenRewardTotal()" (showSubscriptionsChange)="setShowSubscriptions($event)" (showBadgesChange)="setShowBadges($event)" (showEmotesChange)="setShowEmotes($event)" />
+    <a class="favorites-manage" routerLink="/settings/manage-games">Manage</a>
+  </div>
+</ng-template>
+
 @if (loading()) {
   <p class="loading-message" aria-live="polite">Loading active Drops</p>
   <ul class="drop-list" aria-hidden="true">
@@ -134,21 +154,20 @@
     }
   </ul>
 } @else {
-  @if (visibleFavoriteDrops().length) {
+  @let favoriteRows = visibleFavoriteDrops();
+  @let activeRows = visibleActiveDrops();
+  @if (favoriteRows.length) {
     <section class="favorites-section">
       <div class="section-heading">
-        <h2>Favorites ({{ visibleFavoriteDrops().length }})</h2>
-        <div class="section-heading-actions">
-          <app-reward-filter-menu [showSubscriptions]="showSubscriptions()" [showBadges]="showBadges()" [showEmotes]="showEmotes()" [hiddenGameCount]="hiddenGameCount()" [hiddenRewardCount]="hiddenRewardTotal()" (showSubscriptionsChange)="setShowSubscriptions($event)" (showBadgesChange)="setShowBadges($event)" (showEmotesChange)="setShowEmotes($event)" />
-          <a class="favorites-manage" routerLink="/settings/manage-games">Manage</a>
-        </div>
+        <h2>Favorites ({{ favoriteRows.length }})</h2>
+        <ng-container [ngTemplateOutlet]="actions" />
       </div>
       <ul class="drop-list">
-        @for (drop of visibleFavoriteDrops(); track drop.id) {
-          @if (startsUpcomingCampaignGroup(drop, visibleFavoriteDrops())) {
+        @for (drop of favoriteRows; track drop.id) {
+          @if (startsUpcomingCampaignGroup(drop, favoriteRows)) {
             <li class="campaign-group-label campaign-group-label--upcoming"><svg class="campaign-group-label__calendar" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /></svg>Upcoming</li>
           }
-          @if (startsStartedCampaignGroup(drop, visibleFavoriteDrops())) {
+          @if (startsStartedCampaignGroup(drop, favoriteRows)) {
             <li class="campaign-group-label campaign-group-label--started"><span class="campaign-group-label__live-dot" aria-hidden="true"></span>Now live</li>
           }
           <li [attr.data-drop-id]="drop.id">
@@ -210,24 +229,21 @@
   }
   <section class="active-section">
     <div class="section-heading">
-      @if (visibleActiveDrops().length) {
-        <h2>Active Drops ({{ visibleActiveDrops().length }})</h2>
-      } @else if (!visibleFavoriteDrops().length) {
+      @if (activeRows.length) {
+        <h2>Active Drops ({{ activeRows.length }})</h2>
+      } @else if (!favoriteRows.length) {
         <h2>No active Drops</h2>
       }
-      @if (!visibleFavoriteDrops().length) {
-        <div class="section-heading-actions">
-          <app-reward-filter-menu [showSubscriptions]="showSubscriptions()" [showBadges]="showBadges()" [showEmotes]="showEmotes()" [hiddenGameCount]="hiddenGameCount()" [hiddenRewardCount]="hiddenRewardTotal()" (showSubscriptionsChange)="setShowSubscriptions($event)" (showBadgesChange)="setShowBadges($event)" (showEmotesChange)="setShowEmotes($event)" />
-          <a class="favorites-manage" routerLink="/settings/manage-games">Manage</a>
-        </div>
+      @if (!favoriteRows.length) {
+        <ng-container [ngTemplateOutlet]="actions" />
       }
     </div>
     <ul class="drop-list">
-      @for (drop of visibleActiveDrops(); track drop.id) {
-        @if (startsUpcomingCampaignGroup(drop, visibleActiveDrops())) {
+      @for (drop of activeRows; track drop.id) {
+        @if (startsUpcomingCampaignGroup(drop, activeRows)) {
           <li class="campaign-group-label campaign-group-label--upcoming"><svg class="campaign-group-label__calendar" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1-1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /></svg>Upcoming</li>
         }
-        @if (startsStartedCampaignGroup(drop, visibleActiveDrops())) {
+        @if (startsStartedCampaignGroup(drop, activeRows)) {
           <li class="campaign-group-label campaign-group-label--started"><span class="campaign-group-label__live-dot" aria-hidden="true"></span>Now live</li>
         }
         <li [attr.data-drop-id]="drop.id">

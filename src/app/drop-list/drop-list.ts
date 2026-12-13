@@ -1,6 +1,8 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, effect, inject, Injector, input, output, signal, untracked, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { ChangesStateService } from '../changes/changes-state.service';
+import { PREFERENCES_STORAGE } from '../preferences/preferences-storage';
 import { ActiveDrop } from '../drops/active-drop';
 import { DropDetails } from '../drops/drop-details';
 import { DropsProvider } from '../drops/drops-provider';
@@ -13,6 +15,16 @@ import { CollapseChevronComponent } from '../ui/collapse-chevron';
 import { GameCardComponent } from '../ui/game-card';
 import { DropCardComponent } from '../ui/drop-card';
 import { GameNameHistoryComponent } from '../ui/game-name-history';
+
+const SORT_KEY = 'personal-twitch-drops.sort.v1';
+const sortOptions = [
+  { key: 'time', label: 'Time left', asc: 'Soonest first', desc: 'Latest first' },
+  { key: 'name', label: 'Name', asc: 'A to Z', desc: 'Z to A' },
+  { key: 'completion', label: 'Completion', asc: 'Least first', desc: 'Most first' },
+  { key: 'added', label: 'Date added', asc: 'Oldest first', desc: 'Newest first' },
+  { key: 'updated', label: 'Last updated', asc: 'Oldest first', desc: 'Newest first' },
+] as const;
+const gameNames = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 const DROP_DETAILS_CACHE_KEY_PREFIX = 'personal-twitch-drops.drop-details.v2.';
 const DROP_DETAILS_CACHE_MAX_AGE_MS = 5 * 60_000;
@@ -31,6 +43,10 @@ interface CachedDropDetails {
   imports: [RouterLink, NgTemplateOutlet, RewardFilterMenuComponent, CollapseChevronComponent, GameCardComponent, DropCardComponent, GameNameHistoryComponent],
 })
 export class DropListComponent {
+  private readonly storage = inject(PREFERENCES_STORAGE);
+  private readonly dates = inject(ChangesStateService).campaignDates;
+  protected readonly sortOptions = sortOptions;
+  protected readonly order = signal(this.readOrder());
   private readonly dropsProvider = inject(DropsProvider);
   private readonly injector = inject(Injector);
   private readonly filterMenus = viewChildren(RewardFilterMenuComponent);
@@ -475,16 +491,52 @@ export class DropListComponent {
     return hours > 24 ? `${Math.ceil(hours / 24)}d` : `${Math.max(hours, 0)}h`;
   }
 
+  private readOrder() {
+    try {
+      const [key, direction] = this.storage?.getItem(SORT_KEY)?.split('/') ?? [];
+      const option = sortOptions.find(item => item.key === key);
+      if (option) return { option, descending: direction === 'desc' };
+    } catch { /* Use the default order when storage is unavailable. */ }
+    return { option: sortOptions[0] as typeof sortOptions[number], descending: false };
+  }
+
+  protected setOrder(key: string, descending = key === 'added' || key === 'updated' || key === 'completion'): void {
+    const option = sortOptions.find(item => item.key === key);
+    if (!option) return;
+    this.order.set({ option, descending });
+    try { this.storage?.setItem(SORT_KEY, key + (descending ? '/desc' : '/asc')); }
+    catch { /* Keep the choice for this session. */ }
+  }
+
   private compareCampaigns(left: ActiveDrop, right: ActiveDrop): number {
     const leftUpcoming = this.isUpcoming(left);
     const rightUpcoming = this.isUpcoming(right);
     if (leftUpcoming !== rightUpcoming) return leftUpcoming ? -1 : 1;
-    return Date.parse(leftUpcoming ? left.startsAt! : left.endsAt) - Date.parse(rightUpcoming ? right.startsAt! : right.endsAt);
+    const { option: { key }, descending } = this.order();
+    const time = Date.parse(this.campaignDateTime(left)) - Date.parse(this.campaignDateTime(right));
+    let comparison: number;
+    switch (key) {
+      case 'time': comparison = time; break;
+      case 'name': comparison = gameNames.compare(left.gameName, right.gameName); break;
+      case 'completion':
+        comparison = this.collectedCount(left) / (left.rewardCount || 1) - this.collectedCount(right) / (right.rewardCount || 1);
+        break;
+      case 'added':
+      case 'updated':
+        comparison = (this.dates().get(left.id)?.[key] ?? 0) - (this.dates().get(right.id)?.[key] ?? 0)
+          || (Date.parse(left.startsAt ?? '') || 0) - (Date.parse(right.startsAt ?? '') || 0);
+        break;
+    }
+    return (descending ? -comparison : comparison) || time;
+  }
+
+  private collectedCount(drop: ActiveDrop): number {
+    return (drop.rewards ?? []).filter(name => this.isRewardCollected(drop, name)).length;
   }
 
   protected rewardSummary(drop: ActiveDrop): string {
     const rewardLabel = drop.rewardCount === 1 ? 'reward' : 'rewards';
-    const collectedCount = (drop.rewards ?? []).filter((rewardName) => this.isRewardCollected(drop, rewardName)).length;
+    const collectedCount = this.collectedCount(drop);
     if (collectedCount) return `${collectedCount}/${drop.rewardCount} ${rewardLabel}`;
     return `${drop.rewardCount} ${rewardLabel}`;
   }

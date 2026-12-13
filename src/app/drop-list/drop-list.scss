@@ -97,3 +97,24 @@
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+app-drop-list .section-heading { flex-wrap: wrap; }
+.drop-order {
+  display: flex;
+  color: var(--color-accent-text);
+  border: 1px solid var(--color-accent);
+  border-radius: .45rem;
+  font-size: .82rem;
+
+  select, button {
+    background: transparent;
+    color: inherit;
+    border: 0;
+    padding: .3rem .55rem;
+    cursor: pointer;
+    font: inherit;
+    &:hover { background: var(--color-accent-soft); }
+  }
+  option { background: var(--color-background); color: var(--color-text); }
+  button { border-left: 1px solid var(--color-accent); min-width: 7rem; }
+}

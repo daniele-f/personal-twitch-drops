@@ -17,7 +17,13 @@ interface RenameOrigin {
   readonly gameName: string;
 }
 
+interface CampaignDates {
+  readonly added: number;
+  readonly updated: number;
+}
+
 interface DailyDropSnapshots {
+  readonly dates?: Record<string, CampaignDates>;
   readonly baseline: DatedDropSnapshot | null;
   readonly current: DatedDropSnapshot;
   readonly renameOrigins?: readonly RenameOrigin[];
@@ -27,6 +33,7 @@ interface DailyDropSnapshots {
 @Injectable({ providedIn: 'root' })
 export class ChangesStateService {
   private readonly storage = inject(PREFERENCES_STORAGE);
+  readonly campaignDates = signal<ReadonlyMap<string, CampaignDates>>(new Map());
   readonly drops = signal<readonly ActiveDrop[]>([]);
   readonly changes = signal<readonly DropChange[]>([]);
   readonly changedSinceLastRefreshIds = signal<ReadonlySet<string>>(new Set());
@@ -76,8 +83,22 @@ export class ChangesStateService {
     }
     this.changes.set([...dailyChanges, ...sameDayRenames, ...nowLive]);
     this.changedSinceLastRefreshIds.set(changedIds);
+    const previous = new Map(saved?.current.drops.map(drop => [drop.id, drop]));
+    const updates = previousSameDayDrops ? changedIds : this.changedDropIds(saved?.current.drops ?? [], current);
+    const dates = new Map<string, CampaignDates>();
+    for (const drop of current) {
+      const earlier = previous.get(drop.id);
+      const prior = saved?.dates?.[drop.id];
+      const sameCampaign = earlier && earlier.startsAt === drop.startsAt;
+      const added = sameCampaign ? (prior?.added ?? saved?.current.observedAt ?? observedAt) : observedAt;
+      const changed = !sameCampaign || updates.has(drop.id) || earlier.endsAt !== drop.endsAt
+        || earlier.rewardCount !== drop.rewardCount || nowLive.some(change => change.drop.id === drop.id && !retainedIds.has(drop.id));
+      dates.set(drop.id, { added, updated: changed ? observedAt : prior?.updated ?? added });
+    }
+    this.campaignDates.set(dates);
     this.drops.set(current);
     this.persistSnapshots({
+      dates: Object.fromEntries(dates),
       baseline,
       current: { date, observedAt, drops: current },
       ...(nowLive.length ? { nowLiveIds: nowLive.map(({ drop }) => drop.id) } : {}),
@@ -116,7 +137,9 @@ export class ChangesStateService {
       if (!this.isSnapshot(current) || (baseline !== null && !this.isSnapshot(baseline))) return null;
       if (renameOrigins !== undefined && (!Array.isArray(renameOrigins) || !renameOrigins.every((origin) => this.isRenameOrigin(origin)))) return null;
       if (nowLiveIds !== undefined && (!Array.isArray(nowLiveIds) || !nowLiveIds.every((id) => typeof id === 'string'))) return null;
-      return { baseline, current, renameOrigins, nowLiveIds };
+      const dates = Object.fromEntries(Object.entries((parsed as DailyDropSnapshots).dates ?? {})
+        .filter(([, value]) => Number.isFinite(value?.added) && Number.isFinite(value?.updated)));
+      return { baseline, current, renameOrigins, nowLiveIds, dates };
     } catch {
       return null;
     }
