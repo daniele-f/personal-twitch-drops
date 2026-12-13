@@ -87,9 +87,27 @@ describe('ChangesStateService', () => {
     service.updateDrops([second]);
 
     expect(JSON.parse(storage.getItem(DAILY_SNAPSHOTS_STORAGE_KEY) ?? '')).toEqual({
+      dates: { [first.id]: { added: Date.now(), updated: Date.now() } },
       baseline: null,
       current: { date: '2026-09-23', observedAt: Date.now(), drops: [second] },
     });
+  });
+
+  it('keeps first sighting and last change across reloads and unchanged days', () => {
+    const storage = createStorage();
+    const service = configure(storage);
+    const added = Date.now();
+    service.updateDrops([first]);
+    vi.advanceTimersByTime(1000);
+    service.updateDrops([second]);
+    const updated = Date.now();
+    TestBed.resetTestingModule();
+    vi.advanceTimersByTime(86400000);
+    const restored = configure(storage);
+    restored.updateDrops([second]);
+    expect(restored.campaignDates().get(first.id)).toEqual({ added, updated });
+    restored.updateDrops([{ ...second, startsAt: new Date().toISOString() }]);
+    expect(restored.campaignDates().get(first.id)).toEqual({ added: Date.now(), updated: Date.now() });
   });
 
   describe('Now live', () => {

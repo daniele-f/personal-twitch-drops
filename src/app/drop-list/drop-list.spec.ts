@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
+import { ChangesStateService } from '../changes/changes-state.service';
+import { CollectedRewardsService } from '../drops/collected-rewards.service';
 import { ActiveDrop } from '../drops/active-drop';
 import { DropsProvider } from '../drops/drops-provider';
 import { CelebrationConfettiService } from '../drops/celebration-confetti.service';
@@ -32,6 +34,60 @@ describe('DropListComponent', () => {
     fixture.componentRef.setInput('loading', false);
     fixture.detectChanges();
   }
+
+  function sortBy(key: string) {
+    const field = fixture.nativeElement.querySelector('.drop-order select') as HTMLSelectElement;
+    field.value = key;
+    field.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  function ids() {
+    return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li[data-drop-id]'), row => row.getAttribute('data-drop-id'));
+  }
+
+  it('reverses name order and restores it with the toolbar in Favorites', () => {
+    render([], [valorant, sea]);
+    sortBy('name');
+    expect(ids()).toEqual([sea.id, valorant.id]);
+    fixture.nativeElement.querySelector('.drop-order button').click();
+    fixture.detectChanges();
+    expect(ids()).toEqual([valorant.id, sea.id]);
+    fixture.destroy();
+    fixture = TestBed.createComponent(DropListComponent);
+    render([sea, valorant], []);
+    expect(ids()).toEqual([valorant.id, sea.id]);
+    expect(fixture.nativeElement.querySelector('.drop-order button').textContent).toContain('Z to A');
+  });
+
+  it('orders by fraction collected and reacts to newly collected rewards', () => {
+    const rewards = TestBed.inject(CollectedRewardsService);
+    rewards.setCollected(sea.id, 'Coral Crown', true);
+    render([], [sea, { ...valorant, rewards: ['Skin'] }]);
+    sortBy('completion');
+    expect(ids()).toEqual([sea.id, valorant.id]);
+    rewards.setCollected(valorant.id, 'Skin', true);
+    fixture.detectChanges();
+    expect(ids()).toEqual([valorant.id, sea.id]);
+  });
+
+  it('distinguishes a new campaign from a later reward change', () => {
+    const changes = TestBed.inject(ChangesStateService);
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(1000);
+      changes.updateDrops([sea]);
+      clock.mockReturnValue(2000);
+      changes.updateDrops([sea, valorant]);
+      clock.mockReturnValue(3000);
+      changes.updateDrops([{ ...sea, rewards: ['Crown'] }, valorant]);
+      render([], [sea, valorant]);
+      sortBy('added');
+      expect(ids()).toEqual([valorant.id, sea.id]);
+      sortBy('updated');
+      expect(ids()).toEqual([sea.id, valorant.id]);
+    } finally { clock.mockRestore(); }
+  });
 
   function rewardFilterSwitches(scope: ParentNode = fixture.nativeElement): NodeListOf<HTMLInputElement> {
     const trigger = scope.querySelector<HTMLButtonElement>('.reward-filter-trigger')!;
