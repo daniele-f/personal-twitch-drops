@@ -505,7 +505,7 @@ export class DropListComponent {
     return { option: sortOptions[0] as typeof sortOptions[number], descending: false };
   }
 
-  protected setOrder(key: string, descending = key === 'added' || key === 'updated' || key === 'completion'): void {
+  protected setOrder(key: string, descending = this.order().descending): void {
     const option = sortOptions.find(item => item.key === key);
     if (!option) return;
     this.order.set({ option, descending });
