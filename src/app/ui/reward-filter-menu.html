@@ -6,7 +6,12 @@
   </button>
   @if (open()) {
     <section class="reward-filter-menu" aria-label="Reward filters">
-      <p class="reward-filter-menu__title">Hide rewards</p>
+      <div class="reward-filter-heading">
+        <p class="reward-filter-menu__title">Hide rewards</p>
+        <button type="button" class="reward-filter-all" (click)="allFiltersChange.emit(!allEnabled())">
+          {{ allEnabled() ? 'Disable all' : 'Enable all' }}
+        </button>
+      </div>
       <label class="reward-filter-option">
         <span><strong>Subscriber rewards</strong><small>Hide rewards requiring a channel subscription</small></span>
         <input type="checkbox" [checked]="showSubscriptions()" aria-label="Hide subscriber rewards" (change)="setShowSubscriptions(subscription.checked)" #subscription />

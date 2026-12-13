@@ -500,6 +500,27 @@ describe('DropListComponent', () => {
     expect(controls?.querySelector('.reward-filter-menu')).toBeNull();
   });
 
+  it('enables all reward filters from a partial selection and clears them together', () => {
+    render();
+    const switches = rewardFilterSwitches();
+    const toggle = fixture.nativeElement.querySelector('.reward-filter-all') as HTMLButtonElement;
+    switches[1].click();
+    fixture.detectChanges();
+    expect(toggle.textContent?.trim()).toBe('Enable all');
+    toggle.click();
+    fixture.detectChanges();
+    expect(Array.from(switches, input => input.checked)).toEqual([true, true, true]);
+    expect(toggle.textContent?.trim()).toBe('Disable all');
+    expect(fixture.nativeElement.querySelector('.reward-filter-count').textContent).toContain('3 active');
+    toggle.click();
+    fixture.detectChanges();
+    expect(Array.from(switches, input => input.checked)).toEqual([false, false, false]);
+    expect(toggle.textContent?.trim()).toBe('Enable all');
+    expect(fixture.nativeElement.querySelector('.reward-filter-count').textContent).toContain('0 active');
+    expect(JSON.parse(localStorage.getItem('personal-twitch-drops.display-preferences.v1')!))
+      .toEqual({ showSubscriptions: false, showBadges: false, showEmotes: false });
+  });
+
   it('restores persisted Subs and Badges switches', () => {
     localStorage.setItem('personal-twitch-drops.display-preferences.v1', JSON.stringify({ showSubscriptions: true, showBadges: true, showEmotes: false }));
     fixture.destroy();
