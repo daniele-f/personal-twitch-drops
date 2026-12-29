@@ -87,7 +87,7 @@ describe('DropListComponent', () => {
     expect(ids()).toEqual([valorant.id, sea.id]);
   });
 
-  it.each(['favorite', 'active'])('keeps an expanded %s in place while editing completion', section => {
+  it.each(['favorite', 'active'])('keeps an edited %s in place through collapse until sorting again', section => {
     const drops = [sea, { ...valorant, rewards: ['Skin'] }];
     if (section === 'favorite') render(drops, []);
     else render([], drops);
@@ -104,6 +104,26 @@ describe('DropListComponent', () => {
       expect(toggle.getAttribute('aria-expanded')).toBe('true');
     }
     toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(ids()).toEqual([sea.id, valorant.id]);
+    sortBy('name');
+    sortBy('completion');
+    expect(ids()).toEqual([valorant.id, sea.id]);
+  });
+
+  it('holds multiple edited cards in place until the list refreshes', () => {
+    render([], [{ ...sea, rewardCount: 2 }, { ...valorant, rewardCount: 2, rewards: ['Skin', 'Badge'] }]);
+    sortBy('completion');
+    for (const id of [sea.id, valorant.id]) {
+      const card = fixture.nativeElement.querySelector(`li[data-drop-id="${id}"]`) as HTMLElement;
+      card.querySelector<HTMLButtonElement>('.drop-title button')!.click();
+      fixture.detectChanges();
+      card.querySelector<HTMLElement>(id === sea.id ? '.mark-all-collected' : '.reward-collection-checkbox')!.click();
+      fixture.detectChanges();
+      expect(ids()).toEqual([sea.id, valorant.id]);
+    }
+    fixture.componentRef.setInput('favoritePreloadRequestId', 2);
     fixture.detectChanges();
     expect(ids()).toEqual([valorant.id, sea.id]);
   });
