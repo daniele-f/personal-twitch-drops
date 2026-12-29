@@ -87,6 +87,27 @@ describe('DropListComponent', () => {
     expect(ids()).toEqual([valorant.id, sea.id]);
   });
 
+  it.each(['favorite', 'active'])('keeps an expanded %s in place while editing completion', section => {
+    const drops = [sea, { ...valorant, rewards: ['Skin'] }];
+    if (section === 'favorite') render(drops, []);
+    else render([], drops);
+    sortBy('completion');
+    const toggle = fixture.nativeElement.querySelector('.drop-title button') as HTMLButtonElement;
+    toggle.click();
+    fixture.detectChanges();
+    const checkbox = fixture.nativeElement.querySelector('.reward-collection-checkbox') as HTMLInputElement;
+    for (const checked of [true, false, true]) {
+      checkbox.click();
+      fixture.detectChanges();
+      expect(checkbox.checked).toBe(checked);
+      expect(ids()).toEqual([sea.id, valorant.id]);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    }
+    toggle.click();
+    fixture.detectChanges();
+    expect(ids()).toEqual([valorant.id, sea.id]);
+  });
+
   it('orders by fraction collected and reacts to newly collected rewards', () => {
     const rewards = TestBed.inject(CollectedRewardsService);
     rewards.setCollected(sea.id, 'Coral Crown', true);

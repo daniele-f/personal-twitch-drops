@@ -67,6 +67,7 @@ export class DropListComponent {
   readonly unfavoriteRequested = output<ActiveDrop>();
   readonly blacklistRequested = output<ActiveDrop>();
   readonly favoritePreloadComplete = output<number>();
+  private readonly editingCompletion = signal<number | null>(null);
   protected readonly expandedFavoriteId = signal<string | null>(null);
   protected readonly unfavoriteConfirmationId = signal<string | null>(null);
   protected readonly detailsByDropId = signal<ReadonlyMap<string, DropDetails>>(new Map());
@@ -141,6 +142,7 @@ export class DropListComponent {
   }
 
   protected toggleFavoriteDetails(drop: ActiveDrop): void {
+    this.editingCompletion.set(null);
     if (this.expandedFavoriteId() === drop.id) {
       this.expandedFavoriteId.set(null);
       this.pendingGameLinkDropsById.delete(drop.id);
@@ -340,6 +342,7 @@ export class DropListComponent {
   }
 
   protected setRewardCollected(drop: ActiveDrop, rewardName: string, collected: boolean): void {
+    this.holdCompletionOrder(drop);
     this.collectedRewards.setCollected(drop.id, rewardName, collected);
     this.celebrateIfNewlyCompleted(drop);
   }
@@ -364,6 +367,7 @@ export class DropListComponent {
   }
 
   protected toggleAllCollected(drop: ActiveDrop): void {
+    this.holdCompletionOrder(drop);
     const rewardNames = this.visibleRewards(drop).map((reward) => reward.name);
     if (this.allVisibleRewardsCollected(drop)) this.collectedRewards.markNoneCollected(drop.id, rewardNames);
     else {
@@ -508,6 +512,7 @@ export class DropListComponent {
   protected setOrder(key: string, descending = this.order().descending): void {
     const option = sortOptions.find(item => item.key === key);
     if (!option) return;
+    this.editingCompletion.set(null);
     this.order.set({ option, descending });
     try { this.storage?.setItem(SORT_KEY, key + (descending ? '/desc' : '/asc')); }
     catch { /* Keep the choice for this session. */ }
@@ -524,7 +529,7 @@ export class DropListComponent {
       case 'time': comparison = time; break;
       case 'name': comparison = gameNames.compare(left.gameName, right.gameName); break;
       case 'completion':
-        comparison = this.collectedCount(left) / (left.rewardCount || 1) - this.collectedCount(right) / (right.rewardCount || 1);
+        comparison = this.completionForSort(left) - this.completionForSort(right);
         break;
       case 'added':
       case 'updated':
@@ -533,6 +538,19 @@ export class DropListComponent {
         break;
     }
     return (descending ? -comparison : comparison) || time;
+  }
+
+  // Keep the open row in place until the user closes it or explicitly sorts again.
+  private holdCompletionOrder(drop: ActiveDrop): void {
+    if (this.order().option.key === 'completion' && this.editingCompletion() === null) {
+      this.editingCompletion.set(this.completionForSort(drop));
+    }
+  }
+
+  private completionForSort(drop: ActiveDrop): number {
+    const held = this.editingCompletion();
+    if (held !== null && this.expandedFavoriteId() === drop.id) return held;
+    return this.collectedCount(drop) / (drop.rewardCount || 1);
   }
 
   private collectedCount(drop: ActiveDrop): number {
