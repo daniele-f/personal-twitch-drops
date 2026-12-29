@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, effect, inject, Injector, input, output, signal, untracked, viewChildren } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, effect, inject, Injector, input, linkedSignal, output, signal, untracked, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ChangesStateService } from '../changes/changes-state.service';
@@ -67,7 +67,11 @@ export class DropListComponent {
   readonly unfavoriteRequested = output<ActiveDrop>();
   readonly blacklistRequested = output<ActiveDrop>();
   readonly favoritePreloadComplete = output<number>();
-  private readonly editingCompletion = signal<number | null>(null);
+  // Each refreshed drops list starts a new completion sort, even without favorites.
+  private readonly heldCompletion = linkedSignal({
+    source: this.favoritePreloadRequestId,
+    computation: () => new Map<string, number>(),
+  });
   protected readonly expandedFavoriteId = signal<string | null>(null);
   protected readonly unfavoriteConfirmationId = signal<string | null>(null);
   protected readonly detailsByDropId = signal<ReadonlyMap<string, DropDetails>>(new Map());
@@ -142,7 +146,6 @@ export class DropListComponent {
   }
 
   protected toggleFavoriteDetails(drop: ActiveDrop): void {
-    this.editingCompletion.set(null);
     if (this.expandedFavoriteId() === drop.id) {
       this.expandedFavoriteId.set(null);
       this.pendingGameLinkDropsById.delete(drop.id);
@@ -511,7 +514,7 @@ export class DropListComponent {
   protected setOrder(key: string, descending = this.order().descending): void {
     const option = sortOptions.find(item => item.key === key);
     if (!option) return;
-    this.editingCompletion.set(null);
+    this.heldCompletion.set(new Map());
     this.order.set({ option, descending });
     try { this.storage?.setItem(SORT_KEY, key + (descending ? '/desc' : '/asc')); }
     catch { /* Keep the choice for this session. */ }
@@ -539,17 +542,14 @@ export class DropListComponent {
     return (descending ? -comparison : comparison) || time;
   }
 
-  // Keep the open row in place until the user closes it or explicitly sorts again.
+  // Preserve each game's original sort value across edits and card toggles.
   private holdCompletionOrder(drop: ActiveDrop): void {
-    if (this.order().option.key === 'completion' && this.editingCompletion() === null) {
-      this.editingCompletion.set(this.completionForSort(drop));
-    }
+    if (this.order().option.key !== 'completion' || this.heldCompletion().has(drop.id)) return;
+    this.heldCompletion.set(new Map(this.heldCompletion()).set(drop.id, this.completionForSort(drop)));
   }
 
   private completionForSort(drop: ActiveDrop): number {
-    const held = this.editingCompletion();
-    if (held !== null && this.expandedFavoriteId() === drop.id) return held;
-    return this.collectedCount(drop) / (drop.rewardCount || 1);
+    return this.heldCompletion().get(drop.id) ?? this.collectedCount(drop) / (drop.rewardCount || 1);
   }
 
   private collectedCount(drop: ActiveDrop): number {
