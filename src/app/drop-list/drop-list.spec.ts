@@ -450,7 +450,16 @@ describe('DropListComponent', () => {
     expect(localStorage.getItem('personal-twitch-drops.collected-rewards.v1')).toBe(JSON.stringify({ '/game/sea-of-thieves': ['Visible Reward'] }));
   });
 
-  it('launches confetti for visible reward completion and again when the full campaign is collected', () => {
+  function uncheckAndRecheckReward(): void {
+    for (const checked of [false, true]) {
+      const checkbox = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.reward-collection-checkbox')!;
+      checkbox.click();
+      fixture.detectChanges();
+      expect(checkbox.checked).toBe(checked);
+    }
+  }
+
+  it('launches confetti once for visible rewards and once for the full campaign', () => {
     const launch = vi.spyOn(TestBed.inject(CelebrationConfettiService), 'launch');
     const filteredCampaign = { ...sea, rewards: ['Visible Reward', 'Subscriber Reward', 'Badge Reward'] } as ActiveDrop;
     loadDropDetails.mockReturnValue(of({
@@ -469,16 +478,20 @@ describe('DropListComponent', () => {
     fixture.detectChanges();
     expect(launch).toHaveBeenCalledOnce();
 
+    uncheckAndRecheckReward();
+    expect(launch).toHaveBeenCalledOnce();
+
     rewardFilterSwitches()[0].click();
     rewardFilterSwitches()[1].click();
     fixture.detectChanges();
+    expect(launch).toHaveBeenCalledOnce();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.mark-all-collected')!.click();
     fixture.detectChanges();
 
     expect(launch).toHaveBeenCalledTimes(2);
   });
 
-  it('launches confetti when a campaign is collected for the first time', () => {
+  it('does not celebrate full completion again as visible completion after a recheck', () => {
     const launch = vi.spyOn(TestBed.inject(CelebrationConfettiService), 'launch');
     render([sea], []);
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-drop-id="/game/sea-of-thieves"] .favorite-details-toggle--card')!.click();
@@ -487,6 +500,8 @@ describe('DropListComponent', () => {
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.mark-all-collected')!.click();
     fixture.detectChanges();
 
+    expect(launch).toHaveBeenCalledOnce();
+    uncheckAndRecheckReward();
     expect(launch).toHaveBeenCalledOnce();
   });
 

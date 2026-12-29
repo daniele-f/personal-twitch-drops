@@ -377,12 +377,11 @@ export class DropListComponent {
   }
 
   private celebrateIfNewlyCompleted(drop: ActiveDrop): void {
-    const visibleRewardNames = this.visibleRewards(drop).map((reward) => reward.name);
-    if (this.allRewardsCollected(drop) && this.celebrations.markCelebrated(drop.id, drop.rewards ?? [], 'complete')) {
-      this.confetti.launch();
-    } else if (visibleRewardNames.length && visibleRewardNames.every((rewardName) => this.isRewardCollected(drop, rewardName)) && this.celebrations.markCelebrated(drop.id, visibleRewardNames, 'visible')) {
-      this.confetti.launch();
-    }
+    const complete = this.allRewardsCollected(drop);
+    if (!complete && !this.allVisibleRewardsCollected(drop)) return;
+
+    const rewards = complete ? drop.rewards : this.visibleRewards(drop).map((reward) => reward.name);
+    if (this.celebrations.markCelebrated(drop.id, rewards, complete ? 'complete' : 'visible')) this.confetti.launch();
   }
 
   private isDropVisible(drop: ActiveDrop): boolean {
